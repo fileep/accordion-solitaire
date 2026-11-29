@@ -14,7 +14,7 @@ What changes between releases, newest first. The program's history before the fi
   the proofs. **Play** turns the deal into a game, and after each move the tree from your position on stays lit. Pictures
   of the examples are in `game-tree/screenshots/`.
 - A link to the paper, published on Zenodo (https://zenodo.org/records/24431316), in `README.md`, `CITATION.cff` and
-  `research/paper/README.md`.
+  `research/paper/README.md`, and the paper's PDF, `research/paper/accordion-win-rate.pdf`.
 
 ## 0.1.2, 2026-11-21
 

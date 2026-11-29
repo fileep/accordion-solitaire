@@ -1,7 +1,8 @@
 # Paper
 
 What builds the paper [The win rate of open Accordion solitaire](https://zenodo.org/records/24431316), published on
-Zenodo on 2026-11-21: its figures and its PDF. `paper_numbers.py` prints every figure
+Zenodo on 2026-11-21: its figures and its PDF. [accordion-win-rate.pdf](accordion-win-rate.pdf) is the paper itself,
+the same file as on Zenodo, under CC BY 4.0 as it says on its first page. `paper_numbers.py` prints every figure
 it takes from the runs, from the records in `research/runs`, `research/lean` and `hard-deals`.
 
 ## The PDF

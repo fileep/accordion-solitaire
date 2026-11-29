@@ -4,6 +4,8 @@
 *.sh text eol=lf
 # Binary test data (the per-deal costs of a checkpoint).
 *.costs binary
+# The paper's PDF must stay byte for byte the file published on Zenodo.
+*.pdf binary
 
 # For GitHub's language statistics: the research record and the generated results are not the program's code.
 research/** linguist-documentation
