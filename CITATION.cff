@@ -24,4 +24,6 @@ preferred-citation:
     - family-names: Jander
       given-names: Filip
   year: 2026
+  doi: 10.5281/zenodo.24431316
+  url: "https://zenodo.org/records/24431316"
   repository-code: "https://github.com/fileep/accordion-solitaire"

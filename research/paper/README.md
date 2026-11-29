@@ -1,6 +1,7 @@
 # Paper
 
-Figures for a paper on the win rate, in preparation and not yet published. `paper_numbers.py` prints every figure
+What builds the paper [The win rate of open Accordion solitaire](https://zenodo.org/records/24431316), published on
+Zenodo on 2026-11-21: its figures and its PDF. `paper_numbers.py` prints every figure
 it takes from the runs, from the records in `research/runs`, `research/lean` and `hard-deals`.
 
 ## The PDF
