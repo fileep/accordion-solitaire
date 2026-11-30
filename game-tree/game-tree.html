@@ -1063,12 +1063,11 @@ var FS_T='#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprec
   'uniform sampler2D t;uniform float k;uniform vec3 bg;varying vec2 uv;void main(){vec4 s=texture2D(t,uv);float a=max(s.a,0.0);vec3 avg=s.rgb/max(a,1e-4);'+
   'float i=1.0-exp(-k*a);float hot=clamp((k*a-8.0)/60.0,0.0,0.25);gl_FragColor=vec4(mix(bg,mix(avg,vec3(1.0),hot),i),1.0);}';
 var progP,progL,progH,progLH,progT,bufPos,bufCol,bufIdx,bufHPos,bufHCol,bufQuad,bufWinE,bufWinP,bufMask,maskOn=false,hdrFmt,hdrTex,hdrFb,hdrW,hdrH,lost=false;
-// Every dot and line of a big tree takes the graphics card long to draw (most of a second for 22 million positions
-// on a laptop's own graphics), so while the view moves it is drawn from samples of its dots and lines (lod), each made
-// brighter to stand for those left out, and whole once the view has been still for STILL_MS. The whole picture is
-// added up in the float buffer a part of at least CHUNK dots and lines a frame (scene), the last picture staying on the
-// screen meanwhile, so the page keeps up and a new move cuts it short; drawn in the same order, the parts add up to the
-// same picture. A cut-short picture costs little, so the wait before starting one can be short.
+// A big tree is drawn from samples of its dots and lines (lod), each made brighter to stand for those left out: it is
+// quick, and single moves stand out better than in the whole tree, whose lines blur into one glow. Only a saved picture
+// draws every dot and line, added up in the float buffer a part of at least CHUNK dots and lines at a time (scene).
+// The preview of a tree being built is drawn from samples while the view moves, and whole once it has been still for
+// STILL_MS.
 var LOD_P=400000,LOD_E=400000,LOD_F=2,LOD_WP=300000,LOD_WE=60000,STILL_MS=100,CHUNK=1500000;
 var moveT=-1e9,stillDue=false,sceneVer=0,scene=null,lod={},bufLodP,bufLodE,bufLodWP,bufLodWE;
 // The size of the last picture put on the screen: a canvas of another size has been cleared and shows nothing yet.
@@ -1115,7 +1114,7 @@ function ensureLow(w,h){
   var ok=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;gl.bindFramebuffer(gl.FRAMEBUFFER,null);
   lowW=ok?w:-1;lowH=h;return ok;
 }
-var G=null,edgeCount=0,winEdges=0,winPoints=0,edgeNote='',hl=null,dpr=1,saveScale=1,lastM=null,dirty=true;
+var G=null,edgeCount=0,winEdges=0,winPoints=0,hl=null,dpr=1,saveScale=1,lastM=null,dirty=true;
 var cam={yaw:0.7,pitch:0.42,dist:100,tx:0,ty:-20,tz:0,ortho:false,oh:50,fov:0.75},view='3d';
 
 function perspective(f,asp,n,fa){var t=1/Math.tan(f/2);return [t/asp,0,0,0, 0,t,0,0, 0,0,(fa+n)/(n-fa),-1, 0,0,2*fa*n/(n-fa),0];}
@@ -1143,11 +1142,19 @@ function moving(){return performance.now()-moveT<STILL_MS;}
 // to buf, or null when n is small. Its first quarter is the first items, which are always drawn whole (the top of the
 // tree, where there are few); the rest is one item at random from each of the equal stretches the other items are
 // cut into, so every part of the tree keeps its share. w: how many items each sampled one stands for.
+function sampleAt(j,head,n,s){var h=Math.imul(j^0x5bd1e995,0x9e3779b1);h^=h>>>15;h=Math.imul(h,0x85ebca6b);h^=h>>>13;
+  return head+Math.min(n-head-1,Math.floor((j+(h>>>0)/4294967296)*s));}
 function sampleOf(src,per,n,keep,buf){
-  if(n<=keep)return null;var head=keep>>2,m=keep-head,s=(n-head)/m,a=new Uint32Array(per*m),j,i,h,t;
-  for(j=0;j<m;j++){h=Math.imul(j^0x5bd1e995,0x9e3779b1);h^=h>>>15;h=Math.imul(h,0x85ebca6b);h^=h>>>13;
-    i=head+Math.min(n-head-1,Math.floor((j+(h>>>0)/4294967296)*s));
-    if(src)for(t=0;t<per;t++)a[per*j+t]=src[per*i+t];else a[j]=i;}
+  if(n<=keep)return null;var head=keep>>2,m=keep-head,s=(n-head)/m,a=new Uint32Array(per*m),j,i,t;
+  for(j=0;j<m;j++){i=sampleAt(j,head,n,s);if(src)for(t=0;t<per;t++)a[per*j+t]=src[per*i+t];else a[j]=i;}
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,buf);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,a,gl.STATIC_DRAW);
+  return {n:m,head:head,w:s,of:n,buf:buf};
+}
+// The same sample of all the tree's moves (G.ne of them, in order of the positions they leave), for when only the first
+// EDGE_CAP fit in the list of lines: its head is the start of that list.
+function moveSample(keep,buf){
+  var n=G.ne;if(n<=keep)return null;var head=keep>>2,m=keep-head,s=(n-head)/m,a=new Uint32Array(2*m),u=0,j,e;
+  for(j=0;j<m;j++){e=sampleAt(j,head,n,s);while(G.es[u+1]<=e)u++;a[2*j]=u;a[2*j+1]=edgeAt(e);}
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,buf);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,a,gl.STATIC_DRAW);
   return {n:m,head:head,w:s,of:n,buf:buf};
 }
@@ -1194,18 +1201,18 @@ function addUp(key,M,la,pa,focal,px,n,whole){
 // whole: draw the whole tree now (for a saved picture), not a sample nor a part of it.
 function draw(whole){
   dirty=false;stillDue=false;if(lost)return;var W=gl.drawingBufferWidth,H=gl.drawingBufferHeight;
-  // A canvas just resized (or given back after a lost context) is blank until drawn on, so it gets the sampled picture
-  // at once and the whole one after, as when the view moves.
-  var mv=!whole&&(moving()||W!==shownW||H!==shownH);
-  if(PV&&PV.n||!G){dropScene();toScreen(W,H);if(PV&&PV.n)drawPreview(W,H,mv);return;}
+  // The screen always gets the sampled picture; the preview, while the view moves or on a canvas just resized (or given
+  // back after a lost context), which is blank until drawn on.
+  var mv=!whole;
+  if(PV&&PV.n||!G){dropScene();toScreen(W,H);if(PV&&PV.n)drawPreview(W,H,mv&&(moving()||W!==shownW||H!==shownH));return;}
   var M=mvp();lastM=M;var n=G.n,px=dpr*saveScale,g=glow(),hdr=ensureHDR(W,H);
   var focal=cam.ortho?H/(2*cam.oh):H/(2*Math.tan(cam.fov/2));
   // Without the float buffer, light adds straight onto the screen, so it is dimmed by how many dots there are.
   // Half floats overflow at 65,504, which the middle of a big tree can pass, so the float buffer gets 1/32 of the light.
   var dens=hdr?1/32:Math.min(1,Math.pow(4000/Math.max(n,1),0.32));
-  var la=(edgeMode==='all'?0.09:0.2)*dens*(hdr?1:g),pa=hdr?dens:Math.max(0.08,dens)*g;
+  // Every move gives about as much light in all as one way in, so the picture is as bright and its lines as clear.
+  var la=0.2*(edgeMode==='all'?Math.min(1,(n-1)/Math.max(1,G.ne)):1)*dens*(hdr?1:g),pa=hdr?dens:Math.max(0.08,dens)*g;
   var ls=mv&&edgeCount?lod.e:null,ps=mv?dotSample(n):null,we=mv&&winEdges?lod.we:null,wq=mv&&winPoints?lod.wp:null;
-  if(ls||ps||we||wq)stillDue=true;
   gl.disable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
   var src=hdrTex,f=LOD_F,lw=Math.ceil(W/f),lh=Math.ceil(H/f);
   if(hdr){gl.bindFramebuffer(gl.FRAMEBUFFER,hdrFb);gl.viewport(0,0,W,H);
@@ -1350,24 +1357,25 @@ var EDGE_CAP=6000000;
 // Move e of the tree (its moves are kept in chunks of 4 million).
 function edgeAt(e){return G.et[e>>>22][e&4194303];}
 function rebuildEdges(){
-  edgeCount=0;edgeNote='';lod.e=null;sceneVer++;if(!G)return;var mode=edgeMode,idx,k=0,i;
+  edgeCount=0;lod.e=null;sceneVer++;if(!G)return;var mode=edgeMode,idx,k=0,i;
   if(mode==='tree'){idx=new Uint32Array(2*Math.max(1,G.n-1));for(i=1;i<G.n;i++){if(G.parent[i]>=0){idx[k++]=G.parent[i];idx[k++]=i;}}}
   else if(mode==='all'){var ne=Math.min(G.ne,EDGE_CAP);idx=new Uint32Array(2*Math.max(1,ne));
-    for(var u=0;u<G.n&&k<2*ne;u++)for(var e=G.es[u];e<G.es[u+1]&&k<2*ne;e++){idx[k++]=u;idx[k++]=edgeAt(e);}
-    if(G.ne>ne)edgeNote='Drawing '+fmt(ne)+' of the '+fmt(G.ne)+' moves.';}
+    for(var u=0;u<G.n&&k<2*ne;u++)for(var e=G.es[u];e<G.es[u+1]&&k<2*ne;e++){idx[k++]=u;idx[k++]=edgeAt(e);}}
   if(k){gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,bufIdx);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,idx.subarray(0,k),gl.STATIC_DRAW);edgeCount=k/2;
-    lod.e=sampleOf(idx,2,edgeCount,LOD_E,bufLodE);}
+    lod.e=mode==='all'&&G.ne>edgeCount?moveSample(LOD_E,bufLodE):sampleOf(idx,2,edgeCount,LOD_E,bufLodE);}
   rebuildOverlay();
 }
 // The winning part, drawn again on top: positions that can still win, and the drawn moves between two of them (while
 // playing, only those in the tree from the position played to).
 function rebuildOverlay(){
   if(!G)return;var st=G.status,mk=play.on?play.mask:null,mode=edgeMode,wp=0,we=0,i,u,e,v;
-  var P=new Uint32Array(Math.max(1,G.counts.win+1)),E2=new Uint32Array(mode==='all'?2*Math.max(1,Math.min(G.ne,EDGE_CAP)):2*Math.max(1,G.counts.win));
+  var P=new Uint32Array(Math.max(1,G.counts.win+1)),E2,j,cap=0;
   for(i=0;i<G.n;i++)if(st[i]===1&&(!mk||mk[i]))P[wp++]=i;
+  if(mode==='all'){for(j=0;j<wp;j++)cap+=G.es[P[j]+1]-G.es[P[j]];cap=Math.min(cap,EDGE_CAP);}else cap=G.counts.win;
+  E2=new Uint32Array(2*Math.max(1,cap));
   if(mode==='tree'){for(i=1;i<G.n;i++){u=G.parent[i];if(u>=0&&st[i]===1&&st[u]===1&&(!mk||(mk[i]&&mk[u]))){E2[we++]=u;E2[we++]=i;}}}
-  else if(mode==='all'){var cap=Math.min(G.ne,EDGE_CAP),c=0;
-    for(u=0;u<G.n&&c<cap;u++)for(e=G.es[u];e<G.es[u+1]&&c<cap;e++,c++){v=edgeAt(e);if(st[u]===1&&st[v]===1&&(!mk||(mk[u]&&mk[v]))){E2[we++]=u;E2[we++]=v;}}}
+  else if(mode==='all'){for(j=0;j<wp&&we<2*cap;j++){u=P[j];
+    for(e=G.es[u];e<G.es[u+1]&&we<2*cap;e++){v=edgeAt(e);if(st[v]===1&&(!mk||mk[v])){E2[we++]=u;E2[we++]=v;}}}}
   winPoints=wp;winEdges=we/2;
   if(wp){gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,bufWinP);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,P.subarray(0,wp),gl.STATIC_DRAW);}
   if(winEdges){gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,bufWinE);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,E2.subarray(0,we),gl.STATIC_DRAW);}
@@ -1497,7 +1505,6 @@ function showStats(){
     else h+='No way to win: the best leaves <b>'+G.best[0]+'</b> piles.';}
   else{h+='A sample of <b>'+fmt(G.n)+'</b> positions: all of them for the first few moves, then <b>'+fmt(G.dives)+'</b> short search'+(G.dives===1?'':'es')+' like the solver\'s; <b>'+fmt(G.divesWon)+'</b> found a win.';
     if(cur.total)h+=' The whole tree has '+fmt(cur.total)+' positions: choose a bigger size to see them all.';}
-  if(edgeNote)h+='<br><span style="color:#7d869c">'+edgeNote+'</span>';
   var ht=habitsText(G.root);if(ht)h+='<div>'+ht+'</div>';
   $('.at-stats').innerHTML=h;
 }
