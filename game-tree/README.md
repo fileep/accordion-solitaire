@@ -17,11 +17,12 @@ python game-tree/serve.py
 and open `http://127.0.0.1:8781/game-tree.html`. The server listens on this computer only; it also saves pictures sent
 to `/save/<name>.png` into `screenshots/full/`, which is how the pictures here were made.
 
-The page keeps its controls few: examples, a seed box (Enter draws it), Random deal, the size, Play, 3D or Top, full
-screen and About. The address can choose more: `?ex=l268817008782` (an example, by the key in the page's list, including
-those left out of the menu), or `?seed=123`, with `&size=1000000` (any number of positions from 1,000 to 40 million,
-such as `2.5m`), `&view=top` (`3d`, `top`, `side`), and three ways of drawing that have no control on the page:
-`&shape=spindle`, `&color=best` (`outcome`, `best`, `depth`) and `&edges=all` (`tree`, `all`, `none`).
+The page keeps its controls few: examples, a seed box (Enter draws it), Random deal, the size, Play, Show (the shape,
+the colors and the lines), 3D or Top, full screen and About. Going full screen and back keeps the view as it was.
+The address can choose more: `?ex=l268817008782` (an example, by the key in the page's list, including those left out
+of the menu), or `?seed=123`, with `&size=1000000` (any number of positions from 1,000 to 40 million, such as `2.5m`),
+`&view=top` (`3d`, `top`, `side`), and the Show menu's choices: `&shape=spindle`, `&color=best` (`outcome`, `best`,
+`depth`) and `&edges=all` (`tree`, `all`, `none`).
 
 The seed box also takes a deal's cards, such as `AS 5C TD 7H` (T or 10, any case), and a seed or cards can be followed
 by moves, such as `5S>AS JC>AC`, which open Play at their end; moves typed alone are played on the deal shown. A typed
@@ -55,7 +56,7 @@ seed box or can be checked with real cards.
   against 10.0 and 16.8.
 - **Rings**: the deal is at the centre (the top, in 3D) and each move one ring further out, each position near the
   positions it comes from and never more than 2 units along its ring from the one whose move is drawn, so a winning
-  line runs on without big jumps sideways. With `&shape=spindle` in the address, each position is placed by which cards are covered
+  line runs on without big jumps sideways. With the spindle shape, each position is placed by which cards are covered
   instead: each covered card pushes it towards that card's place in the deal, so moves that don't interfere draw as
   parallelograms.
 - **Small trees are complete.** The lost deals of the trillion run have between 2 and 22,066,800 positions; a tree that

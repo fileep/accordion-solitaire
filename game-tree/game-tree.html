@@ -36,6 +36,10 @@ body.standalone #acc-tree canvas.at-gl,#acc-tree:fullscreen canvas.at-gl,#acc-tr
 #acc-tree .at-seg button{border-radius:6px 0 0 6px}
 #acc-tree .at-seg button+button{border-radius:0 6px 6px 0;margin-left:-1px}
 #acc-tree button.at-full{padding:4px 7px;line-height:0}
+/* The Show menu: what the tree is drawn with, under the top row's buttons at the right. */
+#acc-tree .at-show{position:absolute;right:8px;top:var(--tt,48px);display:flex;flex-direction:column;gap:6px;width:max-content;max-width:calc(100% - 16px)}
+#acc-tree .at-show label{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#aab1c2}
+#acc-tree .at-show select{width:9.5em}
 #acc-tree button.at-full svg{width:14px;height:14px;vertical-align:middle}
 #acc-tree .at-panel{background:rgba(9,11,18,.82);border:1px solid #232a3b;border-radius:8px;padding:8px 10px}
 #acc-tree .at-side{position:absolute;left:8px;top:var(--tb,48px);width:280px;max-height:calc(100% - var(--tb,48px) - var(--kb,44px));overflow:auto}
@@ -108,7 +112,9 @@ body.standalone #acc-tree canvas.at-gl,#acc-tree:fullscreen canvas.at-gl,#acc-tr
 /* Narrow blocks (a phone, or a narrow blog column): the view buttons go on the row below the top one, and the panels
    for a position and for playing open at the bottom, over the color key. */
 #acc-tree.at-narrow{font-size:12px}
-#acc-tree.at-narrow .at-side{width:min(240px,calc(100% - 190px));padding:6px 8px}
+#acc-tree.at-narrow .at-side{width:min(240px,calc(100% - var(--tw,190px)));padding:6px 8px}
+/* --tw is the room the view buttons take; when too little is left beside them, the deal's panel goes below them. */
+#acc-tree.at-narrow.at-sidelow .at-side{top:var(--tt,84px);width:min(280px,calc(100% - 16px));max-height:calc(100% - var(--tt,84px) - var(--kb,44px))}
 #acc-tree.at-narrow .at-tools{position:absolute;right:0;top:calc(100% + 8px);margin:0;gap:5px}
 #acc-tree.at-narrow input.at-seed{width:8.5em}
 #acc-tree.at-narrow .at-long{display:none}
@@ -978,7 +984,7 @@ host.innerHTML=
  '<button class="at-rand">Random<span class="at-long"> deal</span></button><select class="at-size" title="How many positions to draw at most: bigger trees show more but take longer, and 40 million needs a few GB of memory"></select>'+
  '<input class="at-custom" placeholder="Positions" spellcheck="false" autocomplete="off" title="Any number of positions from 1,000 to 40 million, such as 2500000 or 2.5m; Enter to draw" hidden>'+
  '<button class="at-playbtn" title="Play this deal: the tree from your position stays lit">Play</button>'+
- '<div class="at-tools"><div class="at-seg"><button data-view="3d" title="Tilted view (click again to reset it)">3D</button><button data-view="top" title="Seen from above">Top</button></div>'+
+ '<div class="at-tools"><button class="at-showbtn" title="What to draw: the shape, the colors and the lines" aria-expanded="false">Show</button><div class="at-seg"><button data-view="3d" title="Tilted view (click again to reset it)">3D</button><button data-view="top" title="Seen from above">Top</button></div>'+
  '<button class="at-full" title="Full screen" aria-label="Full screen"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M1 5V1h4M9 1h4v4M13 9v4H9M5 13H1V9" stroke="currentColor" fill="none" stroke-width="1.6"/></svg></button>'+
  '<button class="at-help">About</button></div></div>'+
  '<div class="at-side at-panel"><div class="at-hd"><div class="at-crumbs"></div><div class="at-title"></div></div><div class="at-body"><div class="at-note"></div><div class="at-stats"></div>'+
@@ -989,6 +995,10 @@ host.innerHTML=
  '<div class="at-node-btns"><button class="at-undo">Undo</button><button class="at-restart">Restart</button><button class="at-phint">Hint</button><button class="at-pbest">Play best move</button><button class="at-pback" hidden>\u2190 Back</button><button class="at-pclose">Close</button></div></div>'+
  '<div class="at-node at-panel" hidden><button class="at-link" title="Copy a link to this position">Link</button><div class="at-node-head"></div><div class="at-cards"></div>'+
  '<div class="at-node-btns"><button class="at-explore">Explore from here</button><button class="at-close">Close</button></div></div>'+
+ '<div class="at-show at-panel" hidden>'+
+ '<label>Shape<select class="at-shape"><option value="rings">Rings</option><option value="spindle">Spindle</option></select></label>'+
+ '<label>Color<select class="at-color"><option value="outcome">Win or lose</option><option value="best">Fewest piles</option><option value="depth">Move number</option></select></label>'+
+ '<label>Lines<select class="at-edges"><option value="tree">One way in</option><option value="all">Every move</option><option value="none">None</option></select></label></div>'+
  '<div class="at-busy at-panel" hidden><div class="at-bar"><i></i></div><span></span></div>'+
  '<div class="at-tip" hidden></div>'+
  '<div class="at-helpbox at-panel" hidden><button class="at-helpclose" title="Close" aria-label="Close">\u00d7</button>'+
@@ -1002,7 +1012,8 @@ host.innerHTML=
 function $(s){return host.querySelector(s);}
 var canvas=$('.at-gl'),tip=$('.at-tip'),busy=$('.at-busy'),nodeBox=$('.at-node'),side=$('.at-side'),chart=$('.at-chart'),chartAt=-1;
 var exSel=$('.at-ex'),seedIn=$('.at-seed'),sizeSel=$('.at-size'),customIn=$('.at-custom');
-// How the tree is drawn; the page has no controls for these, but the address and host.accTree can set them.
+var showBox=$('.at-show'),showBtn=$('.at-showbtn'),shapeSel=$('.at-shape'),colorSel=$('.at-color'),edgeSel=$('.at-edges');
+// How the tree is drawn: from the Show menu, the address or host.accTree.
 var colorMode='outcome',edgeMode='tree',shapeMode='rings',glowLevel=0;
 function showNode(on){nodeBox.hidden=!on;host.classList.toggle('at-nodeopen',on);}
 (function(){
@@ -1289,10 +1300,11 @@ function resize(){
   var narrow=host.clientWidth<760;host.classList.toggle('at-narrow',narrow);
   var tb=$('.at-top'),tl=$('.at-tools');host.style.setProperty('--tb',(tb.offsetTop+tb.offsetHeight+8)+'px');
   host.style.setProperty('--tt',(narrow?tb.offsetTop+tl.offsetTop+tl.offsetHeight+8:tb.offsetTop+tb.offsetHeight+8)+'px');keySpace();playSpace();
+  var tw=tl.offsetWidth+24;host.style.setProperty('--tw',tw+'px');host.classList.toggle('at-sidelow',narrow&&host.clientWidth-tw<140);
   if(narrow&&!side.getAttribute('data-touched'))side.classList.add('at-folded');
   var d0=dpr;dpr=Math.min(window.devicePixelRatio||1,2);if(dpr!==d0)drawChart();
   var w=Math.max(1,Math.round(host.clientWidth*dpr)),h=Math.max(1,Math.round(host.clientHeight*dpr));
-  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;dirty=true;}
+  if(canvas.width!==w||canvas.height!==h){var a0=canvas.width/Math.max(1,canvas.height);canvas.width=w;canvas.height=h;keepFraming(a0,w/h);dirty=true;}
 }
 if(window.ResizeObserver)new ResizeObserver(resize).observe(host);else window.addEventListener('resize',resize);
 resize();requestAnimationFrame(frame);
@@ -1364,18 +1376,25 @@ function rebuildOverlay(){
 }
 
 // ---------- the camera ----------
-function fit(v){
+function fit(v,keepAngle){
   var pv=PV&&PV.n;if(!G&&!pv)return;var ys=pv?1:G.ys,b=(pv?PV.b:G.bounds).slice();b[2]*=ys;b[3]*=ys;var cx=(b[0]+b[1])/2,cy=(b[2]+b[3])/2,cz=(b[4]+b[5])/2;
   var rx=Math.max(1,(b[1]-b[0])/2,(b[5]-b[4])/2),ry=Math.max(1,(b[3]-b[2])/2),r=Math.sqrt(rx*rx+ry*ry);
   var asp=canvas.width/Math.max(1,canvas.height);
-  view=v||view;cam.tx=cx;cam.ty=cy;cam.tz=cz;
-  if(view==='top'){cam.yaw=0;cam.pitch=Math.PI/2-1e-4;cam.ortho=true;cam.oh=Math.max(rx,rx/asp)*1.04;cam.dist=r*3;}
-  else if(view==='side'){cam.yaw=0;cam.pitch=0;cam.ortho=true;cam.oh=Math.max(ry,rx/asp)*1.08;cam.dist=r*3;}
-  else{cam.yaw=0.7;cam.pitch=0.42;cam.ortho=false;cam.dist=r/Math.sin(cam.fov/2)*(asp<1?1.05/asp:0.95);}
+  view=v||view;cam.tx=cx;cam.ty=cy;cam.tz=cz;cam.fitKind=view;cam.fitR=r;cam.fitRx=rx;cam.fitRy=ry;
+  if(view==='top'){cam.yaw=0;cam.pitch=Math.PI/2-1e-4;cam.ortho=true;cam.oh=fitSize(asp);cam.dist=r*3;}
+  else if(view==='side'){cam.yaw=0;cam.pitch=0;cam.ortho=true;cam.oh=fitSize(asp);cam.dist=r*3;}
+  else{if(!keepAngle){cam.yaw=0.7;cam.pitch=0.42;}cam.ortho=false;cam.dist=fitSize(asp);}
   if(cam.ortho)cam.fitOh=cam.oh;else cam.fitDist=cam.dist;
   host.querySelectorAll('[data-view]').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-view')===view);});
   dirty=true;
 }
+// The distance (or half height, seen from above or the side) that fits the tree last fitted to a block of shape asp.
+function fitSize(asp){var k=cam.fitKind,rx=cam.fitRx;
+  return k==='top'?Math.max(rx,rx/asp)*1.04:k==='side'?Math.max(cam.fitRy,rx/asp)*1.08:cam.fitR/Math.sin(cam.fov/2)*(asp<1?1.05/asp:0.95);}
+// When the block changes shape (full screen, a turned phone, a resized window), the view keeps its turn, tilt and
+// centre, and zooms only as much as fitting the tree to the new shape would, so the tree fills the block as before.
+function keepFraming(a0,a1){if(!cam.fitKind||Math.abs(a0-a1)<1e-9)return;var f=fitSize(a1)/fitSize(a0);if(!(f>0&&isFinite(f)))return;
+  if(cam.ortho){cam.oh*=f;if(cam.fitOh)cam.fitOh*=f;}else{cam.dist*=f;if(cam.fitDist)cam.fitDist*=f;}}
 var drag=null,pointers={},pinch=null;
 canvas.addEventListener('contextmenu',function(e){e.preventDefault();});
 canvas.addEventListener('pointerdown',function(e){
@@ -2052,9 +2071,16 @@ customIn.addEventListener('change',function(){if(parseSize(customIn.value)!==cus
 // A new view from the buttons shows at once from the samples, like a move (not in fit, which also follows a build).
 host.querySelectorAll('[data-view]').forEach(function(b){
   b.onclick=function(){moveT=performance.now();fit(b.getAttribute('data-view'));};});
-var goFull=host.requestFullscreen||host.webkitRequestFullscreen,wasFull=false;
+var goFull=host.requestFullscreen||host.webkitRequestFullscreen;
 if(!goFull)$('.at-full').hidden=true;
 $('.at-full').onclick=function(){if(fullNow())(document.exitFullscreen||document.webkitExitFullscreen).call(document);else if(goFull)goFull.call(host);};
+function showMenu(on){showBox.hidden=!on;showBtn.classList.toggle('on',on);showBtn.setAttribute('aria-expanded',on?'true':'false');}
+function syncModes(){shapeSel.value=shapeMode;colorSel.value=colorMode;edgeSel.value=edgeMode;}
+showBtn.onclick=function(){showMenu(showBox.hidden);};
+document.addEventListener('pointerdown',function(e){if(!showBox.hidden&&!showBox.contains(e.target)&&!showBtn.contains(e.target))showMenu(false);},true);
+shapeSel.onchange=function(){shapeMode=shapeSel.value;applyShape();moveT=performance.now();fit(view,true);};
+colorSel.onchange=function(){colorMode=colorSel.value;recolor();};
+edgeSel.onchange=function(){edgeMode=edgeSel.value;rebuildEdges();if(G)showStats();};
 $('.at-help').onclick=function(){$('.at-helpbox').hidden=!$('.at-helpbox').hidden;};
 $('.at-helpclose').onclick=function(){$('.at-helpbox').hidden=true;};
 $('.at-close').onclick=function(){select(-1);};
@@ -2066,11 +2092,13 @@ $('.at-play>.at-link').onclick=function(){var s=gameLink();if(s)copy(s,'Link cop
 nodeBox.addEventListener('click',function(e){if(!e.target.closest('.at-txt')||!G||G.sel<0)return;var ms=cur.from.concat(movesTo(G.sel),downMoves(G.sel));
   copy(cardsText(cur.deal,' ')+' '+movesText(cur.deal,ms,'>',' '),'The deal and '+ms.length+' move'+(ms.length===1?'':'s')+' copied');});
 $('.at-title').onclick=function(){side.classList.toggle('at-folded');side.setAttribute('data-touched','1');};
-function fullChange(){var now=fullNow();if(now||wasFull)setTimeout(function(){resize();fit(view);},50);wasFull=now;}
+// Going full screen or back keeps the view (resize keeps the framing); the late resize is for browsers without
+// ResizeObserver and for a layout that settles after the event.
+function fullChange(){setTimeout(resize,50);}
 document.addEventListener('fullscreenchange',fullChange);document.addEventListener('webkitfullscreenchange',fullChange);
 host.tabIndex=0;
 host.addEventListener('keydown',function(e){if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;
-  if(e.key==='Escape'){select(-1);$('.at-helpbox').hidden=true;}});
+  if(e.key==='Escape'){select(-1);$('.at-helpbox').hidden=true;showMenu(false);}});
 // Pictures for the documents, larger than the screen (host.accTree.save).
 function savePicture(name,scale){
   if(!G||lost)return;var w0=canvas.width,h0=canvas.height,vp=gl.getParameter(gl.MAX_VIEWPORT_DIMS);
@@ -2084,11 +2112,12 @@ function savePicture(name,scale){
 }
 
 // The drawing settings from the address or host.accTree.load: color (outcome, best, depth), edges (tree, all, none)
-// and shape (rings, spindle). They apply to the next tree drawn.
+// and shape (rings, spindle). They apply to the next tree drawn; the Show menu applies them at once.
 function setModes(o){
   if(['outcome','best','depth'].indexOf(o.color)>=0)colorMode=o.color;
   if(['tree','all','none'].indexOf(o.edges)>=0)edgeMode=o.edges;
   if(['rings','spindle'].indexOf(o.shape)>=0)shapeMode=o.shape;
+  syncModes();
 }
 // For testing and for pictures: host.accTree.
 host.accTree={load:function(o){if(o.size)setSize(parseSize(o.size));setModes(o);if(o.view)view=o.view;openLink(o);},link:function(){return G&&(play.on?gameLink():G.sel>=0?posLink():linkTo(cur));},
